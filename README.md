@@ -4,7 +4,7 @@
 
 Understack is a developer-education platform for students and aspiring software engineers who want to learn how to navigate, understand, and investigate real software repositories. It combines interactive repository exploration, semantic code retrieval, feature tracing, and objectively assessed learning missions.
 
-**Project status:** Product discovery and foundational technology selection approved. System design, implementation, training, and deployment have not started.
+**Project status (29 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and high-level implementation sequence are approved. This README contains the detailed implementation roadmap for review. Application implementation, model training, testing, and deployment have not started.
 
 ## Product vision
 
@@ -28,13 +28,13 @@ All items below describe planned capabilities, not completed features.
 | Languages | JavaScript, TypeScript, and Python |
 | Exploration | Read-only file tree, syntax-highlighted source, symbols, and source navigation |
 | Architecture graph | Hierarchical file/module dependencies and expandable function/class symbols |
-| Semantic retrieval | Fine-tuned code encoder, symbol-level training, file-level results, and lexical comparison |
+| Semantic retrieval | Fine-tuned code encoder, symbol-level training, symbol/file-level retrieval, and lexical comparison |
 | Feature tracing | Neural retrieval followed by exploration of supported structural relationships |
 | Learning missions | File discovery, graph exploration, and relationship reconstruction |
 | Debugging missions | AI-generated fault-localization scenarios and curated root-cause investigations |
 | Organization | Repository-wide and feature-specific missions |
 | Generation and assessment | LLM-first mission generation, programmatic validation, deterministic assessment |
-| Learning progress | Attempts, hints, independent/assisted completion, saved resources, and repository-specific progress |
+| Learning progress | Attempts, progressive hints, independent/assisted/solution-viewed outcomes, saved resources, and repository-specific completion statistics |
 
 ### Scope boundaries
 
@@ -46,7 +46,7 @@ The graph must distinguish statically supported relationships from semantic sugg
 
 The approved starting limits are:
 
-| Resource | Proposed MVP limit |
+| Resource | Approved starting MVP limit |
 | --- | ---: |
 | Compressed ZIP upload | 25 MB |
 | Uncompressed repository | 100 MB |
@@ -64,19 +64,20 @@ Development is free-first (₹0 target). Public deployment is conditional on bud
 | --- | --- |
 | Frontend | Next.js, TypeScript |
 | UI | Tailwind CSS, shadcn/ui |
-| State | React local state, TanStack Query for server state |
+| State | React local state, Context, URL state, TanStack Query for server state |
 | Backend | Python, FastAPI, REST; modular monolith |
 | Database | PostgreSQL |
 | ORM and migrations | SQLAlchemy, Alembic |
 | Authentication | Managed authentication; Supabase-first |
 | Authorization | Backend-enforced ownership and permission checks |
 | File storage | Local filesystem in development; private object storage in production |
-| Background processing | Redis, RQ |
+| Background processing | Redis, RQ; separate domain-specific job tables |
+| Job updates | WebSockets, Redis Pub/Sub notifications; PostgreSQL as persistent source of truth |
 | Parsing | Tree-sitter-first with language-specific extraction and constrained resolution |
 | Relationship types | Containment, resolved imports, direct resolvable calls, resolvable inheritance |
 | Graph persistence | PostgreSQL node/edge tables |
 | Graph algorithms | Custom core algorithms with NetworkX support |
-| Visualization | React Flow |
+| Visualization | React Flow with Dagre layout initially |
 | Source viewer | Monaco Editor, read-only |
 | Vector persistence and search | pgvector; exact cosine search baseline followed by HNSW comparison |
 | Retrieval | Syntax-aware symbol chunking; separate lexical and semantic search, hybrid experiments |
@@ -88,7 +89,215 @@ Development is free-first (₹0 target). Public deployment is conditional on bud
 | Continuous integration | GitHub Actions |
 | Managed infrastructure | Supabase-first; compute hosting selected after benchmarking |
 
-The actual model checkpoint, hosting configuration, dependency versions, database schema, API contracts, layout algorithm, and deployment resource requirements are not finalized. Provider availability, terms, limits, and compatibility must be checked before deployment.
+The architectural choices are approved. Exact dependency versions, physical database migrations, complete endpoint payload schemas, encoder checkpoint selection, compute hosting, and deployment resource requirements will be finalized during their respective milestones. Provider availability, terms, limits, and compatibility must be verified before relying on them.
+
+## Approved system design (S1–S9)
+
+### S1 — Application architecture
+
+Understack is a modular monolith, not a collection of microservices. The Next.js frontend communicates directly with FastAPI using HTTPS REST and authenticated WebSockets. FastAPI is organized into feature-oriented modules, with API, service/business logic, and data-access layers. Shared infrastructure provides configuration, authentication, database sessions, errors, storage, jobs and logging; it does not absorb feature-specific logic.
+
+```mermaid
+flowchart TD
+    UI["Next.js / TypeScript"] -->|REST and WebSockets| API["FastAPI modular monolith"]
+    AUTH["Managed authentication"] --> UI
+    AUTH --> API
+    API --> REPO["Repository lifecycle and source access"]
+    API --> GRAPH["Analysis and graph exploration"]
+    API --> SEARCH["Lexical and neural retrieval"]
+    API --> LEARN["Missions and learning progress"]
+    REPO --> DB[("PostgreSQL + pgvector")]
+    GRAPH --> DB
+    SEARCH --> DB
+    LEARN --> DB
+    REPO --> STORAGE["Local / private object storage"]
+    API --> QUEUE["Redis + RQ"]
+    QUEUE --> WORKER["Background worker"]
+    WORKER --> STORAGE
+    WORKER --> DB
+    WORKER -->|Progress notifications| QUEUE
+    SEARCH --> MODEL["Integrated encoder inference"]
+    WORKER --> LLM["Groq for eligible public code / local Ollama"]
+```
+
+Proposed module boundaries: identity, repositories/source, indexing/static analysis, graph, retrieval, missions/debugging, learning progress/saved resources, and domain-specific background jobs. Each module exposes an API surface, applies business rules through its service, and accesses persistent resources through focused data-access code. The worker runs domain services asynchronously; the API and worker share domain code rather than duplicating indexing or validation logic.
+
+Repositories are mutable resources in a personal workspace. The repository's active index generation identifies its current analysis snapshot. Repository identity does not change when its source is re-indexed or replaced.
+
+### S2 — Persistence and repository lifecycle
+
+Use PostgreSQL, SQLAlchemy and Alembic. Application primary keys are auto-incrementing integers. The managed auth provider's subject identifier maps to an internal user ID and is not the application primary key.
+
+The following is the logical data model; exact column names, constraints, migration order and physical schemas will be finalized and reviewed during implementation.
+
+| Entity / data group | Responsibility and relationships |
+| --- | --- |
+| Users | Internal ID, unique external auth subject, ownership of repositories, jobs and learning history |
+| Repositories | Owner, source type, source reference, lifecycle status, active index generation |
+| Index generations | Repository snapshot, source revision, analysis/model versions, staging/active/retired state, aggregate diagnostics |
+| Source files | Generation, normalized path, language, accepted content/storage reference, line/size metadata |
+| Symbols | Generation, file, kind, name, qualified identity, source range, containment context |
+| Graph nodes | Directory, file and symbol identities within one generation |
+| Graph edges | Source/target nodes, relationship kind, evidence occurrence and source location |
+| Retrieval chunks / embeddings | File or symbol, source range, text/metadata, model version, vector, generation |
+| Indexing jobs | Repository, owner, operation, status, stage, progress, retry count, error and timestamps |
+| Mission-generation jobs | Repository, owner, target generation, generation scope, status, retry count, error and timestamps |
+| Mission sets / missions | Repository or feature scope, generation, type, difficulty, validity, relational metadata and validated JSONB specifications |
+| Curated debugging cases | Verified source fixture/revision, symptom, fault location and evidence-backed causal answer specification |
+| Attempts / hint / reveal events | User, mission revision, answer/assessment, assistance and timestamps; derive outcome and statistics from events |
+| Saved resources | User, repository, generation and source/graph reference; handle stale references explicitly |
+
+Mission metadata and relationships stay relational. Flexible task-specific instructions and answer structures use versioned, validated JSONB; no unchecked LLM output is stored as an active mission. Correct answers, unrevealed hints and solution specifications stay server-side.
+
+**Index replacement:** acquire and prepare a new generation while the old generation remains active; parse and validate the replacement; atomically activate it only after success; retire and clean up superseded index artifacts. A failed replacement cannot destroy the current active index. Requests that depend on a specific generation must detect stale or conflicting state. Historical mission/attempt records are retained across re-indexing, but affected missions become invalid for new attempts. Saved source references that no longer resolve are marked stale rather than silently pointing at unrelated code.
+
+**Deletion:** block new access and processing for a deleting repository, coordinate active jobs and clean up its source storage, graph, embeddings and associated mission data. Retry failed cleanup safely. Do not conflate repository deletion with retaining mission history during ordinary re-indexing.
+
+### S3 — Acquisition, normalization and job coordination
+
+- Accept public GitHub repository URLs and ZIP uploads. GitHub imports use platform archives for the default branch only; no private-repository OAuth, checkout of arbitrary branches or running Git hooks.
+- Validate canonical repository identity and archive download destinations; reject arbitrary URLs and unsafe redirects.
+- Safely inspect archives before extraction, normalize relative paths and reject traversal, unsafe links, oversized inputs, excessive decompressed size, duplicate/colliding paths and other invalid archives. Do not silently truncate a repository that violates a limit.
+- Apply exclusion rules for generated code, dependencies, build artifacts, binaries and commonly secret-bearing files. Persist only accepted normalized source files, not the original archive or excluded data.
+- Use best-effort per-file analysis with explicit aggregate warnings. Fatal archive, storage, database or consistency failures prevent activation. Report skipped files and unresolved analysis through diagnostics rather than presenting incomplete coverage as complete.
+- Keep at most one active indexing job per repository. Use bounded retries, persisted stage/status, idempotent processing and recovery for interrupted workers. Coordinate generation/deletion with the repository lifecycle.
+- Keep separate indexing and mission-generation job tables, as selected in S7. Common job-management utilities can implement shared lifecycle behavior, not a unified job entity. A job's type and ID identify its progress subscription unambiguously.
+- Persist job status in PostgreSQL; Redis/RQ executes background tasks and Redis Pub/Sub distributes transient status notifications. Reconnecting clients fetch the persistent snapshot and reconcile updates rather than assuming every notification arrived.
+
+Typical indexing stages: queued → acquiring → normalizing → parsing → graph construction → embedding/index preparation (once supported) → validating → activation → completed. Failure and retry states are explicit. The initial vertical slice will only implement stages it actually supports.
+
+### S4 — Static analysis and graph
+
+- Use Tree-sitter first for all three supported languages, then language-specific extraction and constrained name/module resolution.
+- Model directories, files, classes, functions and other supported symbols in a hierarchy. Preserve file-relative source ranges so exploration links to actual evidence.
+- Resolve containment, basic imports (including supported configured aliases), direct statically resolvable calls and resolvable inheritance. Follow bounded re-exports; do not invent relationships when resolution is ambiguous.
+- Persist one edge per relationship evidence occurrence. Multiple call sites can produce multiple edges between the same nodes. A visual view may aggregate edges, but the stored evidence remains distinct.
+- Persist aggregate parsing/resolution diagnostics only; do not store a detailed unresolved-reference record for every occurrence.
+- Use PostgreSQL node/edge tables rather than a separate graph database. Implement core traversals such as BFS/DFS and bounded path discovery with custom algorithms; use NetworkX where useful for analysis and cross-checking.
+- Provide progressively bounded directory, file and symbol subgraphs, depth and relationship filters, neighborhood expansion, path discovery and source-linked edge evidence. Indicate when limits truncate a subgraph.
+- Render using React Flow and Dagre initially; use a read-only Monaco source viewer. Separate layout algorithms from structural graph algorithms.
+
+Supported static edges describe evidence in source, not runtime execution. Semantic retrieval results are suggestions, never fabricated structural edges.
+
+### S5 — Retrieval and model lifecycle
+
+Use multi-granularity retrieval with symbol-level training. Extract syntax-aware chunks from functions/classes or related units; use overlapping token-window fallback on oversized units. Preserve file, symbol and line-span metadata to link results to source. Evaluate code-only vs metadata-enhanced encoder inputs, and maximum aggregation from chunk to symbol/file scores vs alternatives.
+
+Implement separate lexical and semantic search first, then compare hybrid ranking. The shared-weight bi-encoder embeds query and code to a common representation; use exact pgvector similarity as the baseline and compare HNSW, including latency, recall and resource costs. Use neural results as seeds for bounded structural exploration. Do not equate similarity scores with calibrated relevance probabilities.
+
+One active production encoder serves inference from the Python backend/worker. Version embeddings and their generations; stage controlled re-indexing when the model changes. Never silently mix incompatible embeddings with an active query encoder. See the experimental plan for datasets, training and evaluation.
+
+### S6 — Missions, debugging and learning
+
+Generate mission sets on demand, with repository-wide and feature-specific scopes. An eligible LLM proposes context, objectives and candidate solutions from a bounded source/graph context. Structured output is validated using Pydantic and deterministic domain checks against the exact index generation. Invalid, unsupported, ambiguous or stale missions are rejected and regenerated within bounded limits; do not publish them if the retry budget is exhausted.
+
+| Mission type | Objective assessment |
+| --- | --- |
+| File discovery | Select the validated file or one of the explicitly accepted files |
+| Graph exploration | Identify validated nodes or relationships based on structural evidence |
+| Relationship reconstruction | Fixed ordering of verified nodes/edges or construction of an open valid path; validate adjacency, relationship kinds and task constraints |
+| AI-generated fault localization | Identify a defensible source location for a clearly hypothetical symptom, based on validated evidence; do not claim a real bug was proven |
+| Curated root-cause diagnosis | Select the fault location and verified causal explanation from evidence-backed options; use a curated, licensed source fixture and known cause |
+
+LLMs supply realistic wording/context; canonical objective instructions, answer constraints and scoring come from the mission specification. Do not trust LLM-generated free-form grading. Curated genuine diagnosis cases are separate from hypothetical localization scenarios, with reference evidence and known answers; default-branch-only GitHub import policy remains unchanged.
+
+Users can select files, symbols, edges and paths using the exploration tools. All exploration tools are available during missions (S8 decision). Design tasks around evidence and reasoning rather than artificially hiding search or graph tools. This means independence measures *hint and solution use*, not whether a student used navigation or search.
+
+Store attempts, progressive hint events and solution-view events. Distinguish independent completion, assisted completion and solution-viewed outcomes; avoid inflating independent success after a solution was shown. Compute completion statistics and repository-specific progress from the events. Detailed analytics can be added later from the same records, but are not required in the initial dashboard. Support saved resources and handle stale missions after index activation. Exact aggregation rules and mission schemas must be reviewed and tested before implementation.
+
+### S7 — REST API, authentication and security
+
+Use versioned REST under `/api/v1`, offset pagination with deterministic ordering and explicit limits, and asynchronous responses for indexing and mission generation. Source, graph, search and mission requests carry/check the pertinent index generation to prevent stale interactions. Responses return source-linked results, status, warnings and safe errors, not hidden answers or credentials.
+
+The following is the planned endpoint surface (not implemented). Exact DTOs and ancillary operations will be refined with each feature. Nested paths in the exploration group are relative to `/repositories/{id}`.
+
+| Group | Method and path | Purpose |
+| --- | --- | --- |
+| Identity | GET /me | Current internal user |
+| Repository | GET /repositories | List owned repositories |
+| Repository | GET /repositories/{id} | Status and details |
+| Repository | POST /repositories/import/github | Start public GitHub import |
+| Repository | POST /repositories/import/upload | Start multipart ZIP import |
+| Repository | POST /repositories/{id}/reindex | Rebuild index |
+| Repository | PUT /repositories/{id}/source | Replace uploaded source |
+| Repository | DELETE /repositories/{id} | Delete and clean up repository |
+| Exploration | GET /tree | Directory structure |
+| Exploration | GET /files/{file_id} | Read source |
+| Exploration | GET /files/{file_id}/symbols | File symbols |
+| Graph | GET /graph/neighborhood | Bounded subgraph |
+| Graph | POST /graph/path | Bounded path discovery |
+| Retrieval | POST /search | Lexical, semantic or hybrid retrieval |
+| Missions | POST /repositories/{id}/mission-sets | Request asynchronous generation |
+| Missions | GET /repositories/{id}/missions | List mission sets/tasks |
+| Missions | GET /missions/{id} | Task without hidden solution |
+| Missions | POST /missions/{id}/attempts | Submit and assess |
+| Missions | POST /missions/{id}/hints | Request next hint |
+| Missions | POST /missions/{id}/reveal | Reveal and record solution view |
+| Debugging | GET /debugging/cases | List curated cases |
+| Debugging | POST /debugging/cases/{id}/start | Start a curated case |
+| Learning | GET /learning/progress | Completion statistics |
+| Learning | Saved-resource endpoints (DTOs TBD) | Save, list and remove references |
+| Jobs | GET /indexing-jobs/{id} | Persistent indexing status |
+| Jobs | GET /mission-generation-jobs/{id} | Persistent generation status |
+| Realtime | POST /ws/ticket | Authenticated single-use WebSocket ticket |
+
+The typed job paths above reconcile S7's original generic job endpoint proposal with the approved separate job tables.
+
+Typical async request: public GitHub import returns HTTP 202 with repository ID, job type, job ID and queued state; the client fetches job status and subscribes for changes. A wrong mission answer is a successful assessment request (HTTP 200, correct=false), not an HTTP error.
+
+Use a standardized error envelope with a stable code and actionable message. Proposed status conventions: 401 invalid/missing auth, 404 absent or inaccessible private resource, 409 stale generation/conflicting operation, 413 size limit, 422 validation error, 429 resource/rate limit, 500 unexpected failure. Use 200/201/202 for successful operations as appropriate.
+
+Supabase-first managed authentication issues the user session token; the browser sends its bearer token to FastAPI. Validate signature, trusted issuer/audience, expiration and relevant claims using the configured provider's mechanism. Map the authenticated subject to the internal user and check ownership at every resource boundary. Never trust client-provided user IDs or use CORS as authorization. Restrict allowed frontend origins and protect private storage access.
+
+WebSockets: obtain a short-lived, single-use ticket through authenticated REST, authenticate the connection promptly, validate allowed Origin and ownership on each typed job subscription, and use secure transport in production. Avoid URLs/logs containing credentials. On reconnect, obtain a new ticket and fetch the persisted status to recover missed transient notifications. Verify exact provider and framework behavior during implementation.
+
+### S8 — Frontend and user experience
+
+Use separate, cohesive feature pages within shared authenticated and repository layouts. Reuse file trees, source previews, graph components, loading/error states and navigation across pages; do not build a full browser IDE. All mission users may access normal exploration tools. The initial progress UI shows completion statistics, not advanced learning analytics.
+
+Planned App Router page hierarchy:
+
+```text
+/                                  Landing page
+/login                             Sign in
+/signup                            Register
+/dashboard                         Owned repositories / recent activity
+/repositories/new                  GitHub or ZIP import
+/repositories/[repoId]             Repository overview
+  /explore                         Read-only tree and source
+  /graph                           Progressive graph explorer
+  /search                          Lexical / semantic / hybrid search
+  /missions                        Repository and feature missions
+    /[missionId]                   Mission interaction and assessment
+  /settings                        Repository lifecycle actions
+/debugging                         Curated cases
+  /[caseId]                        Case investigation
+/progress                          Completion statistics
+/settings                          Account and preferences
+```
+
+State responsibilities: TanStack Query for server state, URL state for shareable resource context, local React state for component interaction, Context only for genuinely shared UI concerns, and managed authentication for session state. No Redux or Zustand required initially.
+
+Graph uses Dagre, filters, bounded expansion, evidence and source navigation. Search exposes the three retrieval modes and source-linked results without representing similarity as confidence. Mission pages reuse resource-selection and inspection controls; show progressive hints, assessment feedback and solution reveal. Communicate index status, coverage limitations and unavailable privacy-sensitive AI features clearly.
+
+#### Visual quality standard
+
+Understack should look like a polished, intentionally designed developer tool (desktop-first, responsive where practical), not a generic AI-generated dashboard. Establish a shared theme and reusable design system early. Prefer light/dark themes with a coherent neutral palette, a restrained accent and semantic status colors; the exact palette and typography remain design choices to review with Sahaj.
+
+- Align layouts and components using a consistent spacing scale; provide informative titles and previews for relevant cards.
+- Use consistent neutral greys, borders, focus indicators, readable typography and sufficiently sized text; avoid tiny thin labels.
+- Keep actions aligned, buttons on one line where space permits, and avoid unintended horizontal page scrolling. Graph and code canvases may have purposeful local scrolling/panning.
+- Use subtle gradients, restrained theme-tinted shadows, and purposeful smooth transitions with reduced-motion support. Do not use decorative effects everywhere.
+- Reserve space for async content, use dimension-matched neutral skeletons, and avoid layout jumps or suddenly appearing content.
+- Explain errors and recovery actions explicitly. Provide meaningful loading, empty, partial, failed and disabled states.
+- Maintain keyboard access, clear focus, contrast, accessible labels, and practical smaller-screen behavior. No requirement to create a complete mobile IDE.
+- Review real screens for visual consistency during each milestone, rather than deferring all UI quality until the end.
+
+### S9 — Implementation strategy
+
+Approved: vertical-slice development, with the first working slice being sign-in → public GitHub import → background indexing/progress → read-only file tree and Monaco source inspection of a small Python repository. Static relationships, neural retrieval and AI missions are not required to finish that first slice; they remain required for the full MVP. Use native frontend/backend/ML development and Docker Compose for local infrastructure.
+
+Dataset preparation may run alongside engineering work; train/evaluate/integrate at the retrieval milestones. The detailed roadmap follows below. The high-level sequence is approved; the detailed task-level plan must be explicitly reviewed before beginning implementation.
 
 ## Deep learning and experimental plan
 
@@ -100,7 +309,10 @@ The research question is whether fine-tuning a code encoder can improve natural-
 - Use filtered CodeSearchNet Python/JavaScript pairs, curated TypeScript pairs, and Understack-specific feature/debugging relevance pairs.
 - Start with in-batch negatives and experiment with filtered hard negatives.
 - Preserve repository-disjoint training, validation, and test splits where appropriate; inspect overlap, licensing, and duplicate examples.
-- Compare lexical (BM25 or another explicitly identified baseline), unmodified pretrained, and fine-tuned retrieval systems. Assess hybrid ranking separately.
+- Compare lexical (BM25 or another explicitly identified baseline), unmodified pretrained, and fine-tuned retrieval systems. Assess hybrid ranking separately, starting with reciprocal rank fusion (RRF) as a candidate.
+- Train primarily in the query-to-code direction; optionally compare a symmetric objective. Compare code-only inputs with metadata-enhanced inputs.
+- Use syntax-aware chunks with overlapping token-window fallback for oversized units. Compare maximum chunk-score aggregation at higher retrieval granularities with alternative aggregation methods.
+- Maintain a single active production encoder and version embeddings with the model and index generation. Evaluate exact vector search first and compare HNSW only after establishing the baseline.
 - Report Recall@K, MRR, NDCG@K, latency, failure cases, and performance on custom repository queries.
 - Target at least 30 manually verified custom evaluation queries across five held-out repositories, alongside a benchmark evaluation.
 - Preserve reproducible configurations, seeds, dataset versions, checkpoints, and results.
@@ -117,7 +329,7 @@ The MacBook Air M4 is the development environment. Small experiments and inferen
 - Use local generative inference for uploaded code. If it cannot be hosted within budget, the public demo may omit AI-generated missions for uploads while the local installation supports them. Disclose such limitations clearly.
 - Do not automatically train on user-uploaded repositories.
 - Inform users of external AI processing for eligible public-source missions; exclude sensitive files and restrict source context.
-- Support repository deletion, including associated source files, vectors, graph data, and mission data; specify retention and deletion behavior during system design.
+- Support repository deletion, including associated source files, vectors, graph data, and mission data. Re-indexing, unlike deletion, preserves learning history and marks outdated missions invalid. Detailed cleanup retry and retention mechanics are specified when implementing the lifecycle.
 
 ## MVP acceptance criteria
 
@@ -136,18 +348,196 @@ A completed MVP must demonstrate:
 
 Public deployment is desirable if feasible, but not a mandatory condition of the local functional MVP.
 
-## Development workflow
+## Implementation roadmap
 
-The project will use a monorepo with native application development and Docker Compose for local database and queue infrastructure. Major features will use focused branches, tests, reviews, and incremental integration.
+**Approval status:** The system design and 11-milestone sequence are approved (S9). The detailed roadmap below is the proposed execution plan for explicit review before application implementation. It is not a claim that any milestone is complete. Dates and effort estimates will be updated from actual work, not imposed as deadlines.
 
-The planned phases are:
+### Milestone 1 — Project foundation
 
-1. **Product discovery and MVP approval** — complete.
-2. **Foundational technical stack selection** — complete; experiment-dependent and hosting choices remain open.
-3. **System design** — next; define modules, entities, APIs, pipelines, permissions, and screens.
-4. **Implementation roadmap** — await approval; map requirements to ordered milestones, hands-on tasks, tests, and acceptance criteria.
-5. **Implementation** — not started; proceed incrementally after design and roadmap approval.
-6. **Final verification and deployment evaluation** — not started.
+**Goal:** Establish a predictable, runnable learning and development environment.
+
+- Review proposed monorepo boundaries (frontend, backend, ML experiments, infrastructure, documentation); agree on exact folders before scaffolding.
+- Verify compatible tool versions for Next.js/TypeScript, pnpm, Python/uv and Docker Compose; initialize the frontend and FastAPI backend, configure environment-variable examples and secret exclusions.
+- Start local PostgreSQL with pgvector and Redis, establish database connectivity and Alembic migrations, and configure RQ worker entry points.
+- Establish API versioning, shared errors, configuration, basic structured logging and a health check. Build the theme tokens, app shell, basic reusable accessible components and loading/error patterns.
+- Set up pytest/HTTPX, Vitest/React Testing Library, Playwright, lint/type checks, build scripts and initial GitHub Actions workflow. Keep deployment credentials out of CI.
+- **Dependencies:** approved roadmap, local tool availability.
+- **Acceptance / verification:** fresh local setup starts services, app builds, health and connectivity checks pass, minimal frontend/backend tests pass and CI checks run. Confirm no secrets are tracked.
+- **Docs:** exact prerequisites, install/start/test commands, directory layout, environment variables and local infrastructure.
+
+### Milestone 2 — Authentication and persistence
+
+**Goal:** Establish account identity, persistent ownership and isolated application access.
+
+- Configure managed authentication (Supabase-first), registration, login, logout and session handling; do not store users' passwords in Understack.
+- Create user records with unique external subject mapping and integer IDs; establish the repository ownership schema and associated migrations.
+- Implement protected FastAPI routes, token validation, owner-scoped queries, protected app routes, the dashboard shell and consistent auth errors.
+- **Dependencies:** M1; auth provider and test credentials configured safely.
+- **Acceptance / verification:** two test accounts sign in; users cannot access each other's resources or spoof IDs; unauthenticated/expired sessions fail safely; migration and rollback checked in development; frontend login/logout verified.
+- **Docs:** authentication architecture, setup and local test strategy.
+
+### Milestone 3 — Repository acquisition and source exploration
+
+**Goal:** Deliver the first end-to-end vertical slice, then finish basic import/lifecycle capabilities.
+
+- Add repository, generation, source file and indexing-job models. Implement owner-scoped repository list/detail.
+- Implement GitHub default-branch archive acquisition with destination validation, size limits, archive safety, normalized accepted file storage, exclusion rules and aggregate warnings.
+- Add RQ execution, one active indexing job per repository, status persistence, bounded retry/recovery and safe generation activation. Implement authenticated single-use WebSocket ticket flow and reconnect/status reconciliation.
+- Build import and progress pages, tree API and file content API, and read-only Monaco exploration page. Complete the first vertical slice with a real small public Python repo.
+- Add ZIP multipart import, source replacement, re-indexing, failed-replacement preservation, deletion/cleanup and repository quota checks. Design index activation so later graph/vector data can participate in the same generation boundary.
+- **Dependencies:** M1–M2. Later stages extend the indexing pipeline; this milestone need not implement static analysis or embeddings.
+- **Acceptance / verification:** authenticated user imports and explores a representative public Python repository; live progress/reconnect work. ZIP import and replacement succeed; malformed, oversized and path-traversal archives reject; malicious repo code is never executed; isolation, concurrent job, retry, failed re-index and deletion tests pass.
+- **Docs:** import limits, lifecycle states, API examples, storage behavior and first-slice evidence.
+
+### Milestone 4 — Static analysis and symbol extraction
+
+**Goal:** Extract trustworthy, source-linked structures from all three supported languages.
+
+- Install compatible Tree-sitter language grammars; inspect ASTs and build common extraction interfaces with language-specific logic.
+- Extract file/module/class/function hierarchy, source ranges and symbol identities. Design fixtures and test scope/name handling.
+- Resolve basic imports with configured aliases and bounded re-exports, statically resolvable calls and inheritance. Record each supported evidence occurrence and aggregate unresolved/parse diagnostics.
+- Add analysis stage to indexing; expose symbol lists and warnings in the source explorer.
+- **Dependencies:** M3; supported grammar availability and representative licensed test repositories.
+- **Acceptance / verification:** at least one representative indexed repo per supported language; tests cover imports, aliases, direct calls, inheritance, ambiguous references, syntax failures, missing dependencies and accurate source positions. Partial analysis clearly labeled; fatal errors prevent index activation.
+- **Docs:** supported patterns, unresolved cases, grammar configuration and fixture coverage.
+
+### Milestone 5 — Graph construction and exploration
+
+**Goal:** Convert static analysis into a useful, bounded, evidence-backed relationship explorer.
+
+- Persist generation-scoped nodes/edges and constraints; make evidence occurrences distinct.
+- Implement core traversals, incoming/outgoing neighborhoods and bounded path finding; compare against small manually verified graphs and NetworkX where useful.
+- Expose graph endpoints with relationship/depth filters and truncation metadata. Render React Flow using Dagre and directory → file → symbol expansion. Add inspector, source navigation and evidence display.
+- **Dependencies:** M4 and generation lifecycle from M3.
+- **Acceptance / verification:** known graph fixtures match expected edges and paths; multiple evidence occurrences persist; limits, cycles and inaccessible nodes handled; source-linked graph views work without inventing relationships. Re-index tests show graph/source consistency.
+- **Docs:** node/edge semantics, algorithms and complexity considerations, example graph/API, static-analysis limitations.
+
+### Milestone 6 — Baseline retrieval
+
+**Goal:** Establish an honest retrieval baseline before training.
+
+- Produce source-linked syntax-aware chunks and token-window fallback; evaluate candidate inputs and aggregation on representative files.
+- Set up reproducible evaluation data and environment. Compare CodeSage Small V2 and CodeT5+ 110M Embedding with the same split and metrics; select encoder using validation evidence.
+- Implement shared encoder inference and versioning; persist embeddings in pgvector and establish exact similarity search. Implement a lexical baseline, separate modes and source-linked search results.
+- **Dependencies:** M4–M5 for stable symbols and source/graph context; model licenses, checkpoints and compatible inference dependencies.
+- **Acceptance / verification:** reproducible baseline runs with documented checkpoint/version, seeds and corpus; source ranges and ranking correctness checked; retrieval metrics and latency recorded. No claim of fine-tuned improvement.
+- **Docs:** chunking, encoder comparison, lexical baseline, exact search, evaluation command and results.
+
+### Milestone 7 — Deep learning research and fine-tuning
+
+**Goal:** Conduct reproducible experiments on improving natural-language code retrieval.
+
+- Start dataset preparation when practical alongside earlier engineering tasks: inspect licenses, filter CodeSearchNet Python/JavaScript, curate TypeScript and Understack feature/debugging examples, deduplicate and prevent cross-split leakage. Do not train on users' uploads.
+- Construct repository-disjoint splits where appropriate, define relevance labels and build a custom held-out set of at least 30 manually verified queries across five repositories. Freeze the test set before tuning.
+- Understand and implement a shared-weight bi-encoder in a custom PyTorch/Hugging Face training loop. Use query-to-code contrastive learning with in-batch negatives; train LoRA first, then evaluate filtered hard-negative experiments. Compare metadata/context augmentation, and optional symmetric or broader fine-tuning if resources permit.
+- Preserve configurations, seeds, dataset IDs/splits, checkpoints, experiment metrics and failure examples. Evaluate with Recall@K, MRR, NDCG@K and latency; choose using validation, report benchmark and held-out test results transparently.
+- **Dependencies:** M6 baseline and suitable local/hosted compute; dataset work may begin earlier as approved.
+- **Acceptance / verification:** reproducible small training/evaluation run and documented full experiment available; leakage checks, metric sanity checks, controlled baseline comparison and honest interpretation completed. An improvement is a research goal, not a claimed or guaranteed outcome.
+- **Docs:** dataset provenance, model/training architecture, loss, parameters, experiment table, limitations and reproduction commands.
+
+### Milestone 8 — Retrieval integration and feature tracing
+
+**Goal:** Integrate the selected trained encoder and evaluate ranking/index alternatives.
+
+- Choose the active model based on evidence; benchmark CPU/MPS or appropriate production CPU inference. Stage versioned embedding replacement and switch active encoder/index coherently.
+- Compare exact pgvector search and HNSW with measured recall/latency/resource trade-offs. Evaluate lexical, original pretrained, fine-tuned and hybrid modes (RRF candidate) and aggregation alternatives.
+- Integrate source-linked search results into graph exploration via retrieved nodes and bounded structural paths; keep semantic suggestions distinct from verified edges.
+- **Dependencies:** M5–M7, representative evaluation corpus.
+- **Acceptance / verification:** numerical and end-to-end ranking tests; same-model query/vector compatibility and re-index rollback verified; measured trade-off documented; student can find a feature with natural language and trace supported dependencies.
+- **Docs:** production model/version, model-update procedure, benchmark comparisons, search interpretation and limitations.
+
+### Milestone 9 — Mission generation, assessment and debugging
+
+**Goal:** Make the repository a learning environment with validated tasks.
+
+- Design relational mission metadata, validated/versioned JSONB specs, mission-set and generation-job schemas. Build deterministic validators and assessment functions before trusting generated content.
+- Implement on-demand generation for repo and feature scopes; Groq for eligible public-source requests, local Ollama for uploads, with bounded context/retries and explicit privacy/provider gates.
+- Build file discovery, graph exploration and fixed/open relationship reconstruction tasks. Use canonical instructions, server-held answers and source/graph evidence.
+- Develop realistic hypothetical fault localization and curated root-cause cases with known cause, location, and verified explanation selection. Use licensed fixtures with provenance, not invented real bugs.
+- Add mission UI, all exploration tools, submission feedback, progressive hints and solution reveal; store attempts and assistance events separately. Reject stale or invalid missions and preserve history on re-index.
+- **Dependencies:** M5 and M8, validated fixtures and provider availability.
+- **Acceptance / verification:** every mission type works with objective tests; invalid LLM output, hallucinated references, incorrect paths, retry exhaustion, stale missions, answer leakage and unauthorized access are tested. Verify no uploaded source reaches external LLMs; test genuine curated causal answer separately from hypothetical fault location.
+- **Docs:** specification formats, validation/assessment contract, case provenance, AI boundaries and privacy limitations.
+
+### Milestone 10 — Learning progress and workspace completion
+
+**Goal:** Complete coherent learning and repository management experiences.
+
+- Derive independent, assisted and solution-viewed outcomes from attempts/hints/reveals, with simple repository-specific completion statistics. Add saved resource create/list/remove and stale-reference states.
+- Connect dashboard, exploration, graph, search and missions with consistent layouts, source links, clear loading/error behavior and no lost mission context.
+- Verify repository replacement, re-indexing and deletion across all generated data; ensure historical learning records persist on re-indexing and outdated missions cannot be attempted.
+- Review the approved design standards using real screens: alignment, neutral theme, typography, buttons, skeletons, keyboard support, responsive overflow and actionable errors.
+- **Dependencies:** M3–M9.
+- **Acceptance / verification:** repeatable full user journey from import to mission completion; outcome categories do not conflate hinted/solution-viewed attempts; persistent progress and saved resources survive reload; stale/replacement/deletion behavior tested; visual/accessibility checks pass for core workflows.
+- **Docs:** learning UX, progress semantics, saved resource and lifecycle behavior; real screenshots when available.
+
+### Milestone 11 — Final verification, refinement and deployment evaluation
+
+**Goal:** Demonstrate the complete approved local MVP and determine whether public hosting is feasible.
+
+- Review all acceptance criteria and the coverage matrix below. Run automated unit, integration, end-to-end, type/lint/build and regression suites. Add missing critical coverage.
+- Test workspace isolation, token/ticket handling, resource limits, ZIP path traversal and decompression abuse, job recovery, source/provider privacy and secret exposure. Review logging and private storage.
+- Measure ingestion, graph, retrieval, inference and job performance at representative sizes. Review accessibility, keyboard navigation, loading/error states, visual consistency and browser behavior.
+- Check real provider terms, free-tier availability, CPU/RAM/storage and operating costs. Deploy only if budget, privacy, security and performance requirements can be met. Clearly disclose any public-demo limitation for uploaded-source generation; retain full local support.
+- Finalize runnable setup, actual architecture/API details, model reproduction, limitations, test results and demo instructions. Record failures/open limitations and do not claim full completion if requirements remain unmet.
+- **Dependencies:** M1–M10; hosting decision is conditional.
+- **Acceptance / verification:** complete local MVP criteria demonstrably pass, remaining failures documented and resolved or scope changes explicitly approved; measured ML results and reproducibility verified. Public deployment is a separate conditional success, not required to claim the local MVP.
+- **Docs:** final README corrections, actual verification evidence, experiment results, deployment instructions if deployed, and known limitations.
+
+### MVP coverage matrix
+
+| Approved requirement | Milestone(s) |
+| --- | --- |
+| Multi-user accounts and isolated personal workspaces | M2, M3, M11 |
+| Public default-branch GitHub and local ZIP imports, limits, safe source storage | M3, M11 |
+| Mutable repository, reindex/replace/delete, atomic generation activation and retry/recovery | M3, M4, M5, M8, M9, M10 |
+| Read-only source tree, syntax-highlighted source, evidence navigation | M3–M5, M10 |
+| Python, JavaScript and TypeScript syntax/symbol/relationship support | M4, M5, M6, M11 |
+| Hierarchical graph, bounded navigation, tested relationship evidence | M4, M5, M8 |
+| Semantic and lexical retrieval, multi-granularity training/search, hybrid and exact/HNSW comparisons | M6–M8 |
+| Neural retrieval followed by structural feature tracing | M8 |
+| Repository/feature on-demand file discovery, graph and relationship tasks | M9 |
+| Hypothetical fault localization and curated genuine root-cause diagnosis | M9 |
+| LLM validation, deterministic assessment, all exploration tools, progressive hints | M9 |
+| Persistent independent/assisted/solution-viewed outcomes, simple completion stats and saved resources | M9–M10 |
+| Uploaded-source privacy, authorized public AI, no execution of imported code | M2–M3, M9, M11 |
+| Benchmark and at least 30 manually verified custom queries across five held-out repos, reproducible training/results | M6–M8, M11 |
+| Premium cohesive desktop-first interface, accessibility and consistent states | M1, M3–M5, M8–M11 |
+| Accurate setup/architecture/test documentation and conditional public deployment | All milestones, M11 |
+
+### Decisions intentionally left open until evidence is available
+
+These are not invitations to restart product discovery or alter settled decisions.
+
+| Open item | Resolve at |
+| --- | --- |
+| Exact dependency versions, project folder names and configuration | M1; confirm compatibility and propose structure before scaffolding |
+| Physical schema, concrete DTOs, indexes and migrations | Relevant domain milestone; review before implementing |
+| Detailed event aggregation / outcome precedence and stale-reference handling | M9–M10; define tests and explicit rules |
+| Exact rate/time/retry bounds beyond approved starting input quotas | M3/M9, measured and security-tested |
+| Exact palette, typography and motion timings | M1; design review with Sahaj |
+| Encoder choice, context/aggregation/training variants, HNSW vs exact | M6–M8; measured comparisons |
+| Licensed curated case selection, provider/model access and local inference capacity | M7/M9; verify before relying on them |
+| Production hosting, actual operating costs and public-demo eligibility | M11; free-first, privacy and performance constraints |
+
+## Development workflow and progress
+
+The project is currently documentation-only. The first README commit was created and pushed by Sahaj; this update closes system design. No application setup, migrations, model runs or tests have been performed yet.
+
+| Phase | State |
+| --- | --- |
+| Product discovery and scope | Approved |
+| Technology decisions T1–T5 | Approved |
+| System design S1–S9 | Approved |
+| High-level milestone sequence | Approved |
+| Detailed roadmap | Presented in this README; explicit task-level approval pending |
+| M1 Project foundation | Not started — next after roadmap approval |
+| M2–M11 | Not started |
+| Final verification and deployment | Not started |
+
+Use a monorepo with native application development and Docker Compose for local database/queue infrastructure. Work incrementally, with focused changes, tests and reviews. For each milestone, update this README or relevant documentation, record passed/failed/unrun checks and track outstanding issues. Add focused documentation (decision log, API specs, test/evaluation notes) when needed and approved; do not create redundant paperwork.
+
+Before closing a milestone: verify applicable acceptance criteria, security boundaries, lint/type/build/test results and manual behavior; review relevant documentation, limitations and unrelated changes. Do not claim completion based only on a build or a working screenshot. Stop and discuss material changes to the approved scope/architecture rather than silently substituting a different plan.
 
 ## Learning-first collaboration
 
@@ -168,6 +558,6 @@ Only Sahaj may create Git commits or push to remotes. The assistant must never r
 
 ## Current status
 
-This repository contains the initial project documentation only. No application dependencies, source code, infrastructure, models, or test suites exist yet.
+This repository contains project documentation only. No application dependencies, source code, infrastructure, models, or test suites exist yet.
 
-**Next step:** approve the system design before creating the implementation roadmap.
+**Next step:** review and explicitly approve the detailed implementation roadmap above, then start M1 with the proposed monorepo structure and environment checks. Do not restart discovery, reopen approved S1–S9 decisions, scaffold application code without roadmap approval, or perform Git commits/pushes on Sahaj’s behalf.
