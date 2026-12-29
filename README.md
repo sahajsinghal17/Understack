@@ -4,7 +4,7 @@
 
 Understack is a developer-education platform for students and aspiring software engineers who want to learn how to navigate, understand, and investigate real software repositories. It combines interactive repository exploration, semantic code retrieval, feature tracing, and objectively assessed learning missions.
 
-**Project status (29 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and high-level implementation sequence are approved. This README contains the detailed implementation roadmap for review. Application implementation, model training, testing, and deployment have not started.
+**Project status (29 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and the detailed 11-milestone implementation roadmap are approved. M1.1 is in progress: local environment checks have been performed and the monorepo structure is proposed for review. Application scaffolding, model training, application testing, and deployment have not started.
 
 ## Product vision
 
@@ -297,7 +297,7 @@ Understack should look like a polished, intentionally designed developer tool (d
 
 Approved: vertical-slice development, with the first working slice being sign-in → public GitHub import → background indexing/progress → read-only file tree and Monaco source inspection of a small Python repository. Static relationships, neural retrieval and AI missions are not required to finish that first slice; they remain required for the full MVP. Use native frontend/backend/ML development and Docker Compose for local infrastructure.
 
-Dataset preparation may run alongside engineering work; train/evaluate/integrate at the retrieval milestones. The detailed roadmap follows below. The high-level sequence is approved; the detailed task-level plan must be explicitly reviewed before beginning implementation.
+Dataset preparation may run alongside engineering work; train/evaluate/integrate at the retrieval milestones. The high-level sequence and detailed roadmap were explicitly approved by Sahaj on 29 December 2026, along with the revised assistant-led, learning-first implementation workflow.
 
 ## Deep learning and experimental plan
 
@@ -350,7 +350,7 @@ Public deployment is desirable if feasible, but not a mandatory condition of the
 
 ## Implementation roadmap
 
-**Approval status:** The system design and 11-milestone sequence are approved (S9). The detailed roadmap below is the proposed execution plan for explicit review before application implementation. It is not a claim that any milestone is complete. Dates and effort estimates will be updated from actual work, not imposed as deadlines.
+**Approval status:** Sahaj explicitly approved the complete detailed 11-milestone roadmap and revised assistant-led implementation workflow on 29 December 2026. Approval does not imply any milestone is complete. Dates and effort estimates will be updated from actual work, not imposed as deadlines.
 
 ### Milestone 1 — Project foundation
 
@@ -522,7 +522,7 @@ These are not invitations to restart product discovery or alter settled decision
 
 ## Development workflow and progress
 
-The project is currently documentation-only. The first README commit was created and pushed by Sahaj; this update closes system design. No application setup, migrations, model runs or tests have been performed yet.
+The repository is currently documentation-only. Sahaj committed the approved system design in `b8f11ae` (Finalised docs). The detailed roadmap is now approved and M1.1 has begun. Environment inspection has been performed; application scaffolding, migrations, model runs and application tests have not yet been performed.
 
 | Phase | State |
 | --- | --- |
@@ -530,8 +530,9 @@ The project is currently documentation-only. The first README commit was created
 | Technology decisions T1–T5 | Approved |
 | System design S1–S9 | Approved |
 | High-level milestone sequence | Approved |
-| Detailed roadmap | Presented in this README; explicit task-level approval pending |
-| M1 Project foundation | Not started — next after roadmap approval |
+| Detailed roadmap | Approved — 29 December 2026 |
+| Revised assistant-led implementation workflow | Approved — 29 December 2026 |
+| M1 Project foundation | In progress — M1.1 environment and repository organization |
 | M2–M11 | Not started |
 | Final verification and deployment | Not started |
 
@@ -541,16 +542,63 @@ Before closing a milestone: verify applicable acceptance criteria, security boun
 
 ## Learning-first collaboration
 
-Sahaj is the product owner and lead developer. The assistant serves as a technical and product mentor, not an autonomous implementation agent.
+Sahaj is the product owner and retains control of consequential product and technical decisions. On 29 December 2026, Sahaj approved an assistant-led, learning-first implementation workflow, superseding the earlier user-led coding workflow. The assistant implements routine and substantive engineering work while keeping Sahaj informed and helping him understand the system.
 
-- Explain unfamiliar concepts, alternatives, trade-offs, and consequences before major decisions.
-- Ask for approval before consequential choices and record approved, rejected, superseded, and open decisions.
-- Work in small, understandable tasks. Sahaj should implement, run, debug, test, and explain important components.
-- Provide targeted examples, hints, reviews, and corrections rather than silently delivering large implementations.
-- Begin no application implementation before explicit approval of the system design and roadmap.
-- For every implementation session, state the goal, explain the concept, assign a manageable task, verify actual results, and identify the next step.
-- Maintain the README, decision log, roadmap, progress tracker, and known issues as the project evolves.
-- Never claim a test passed, a model improved, or a deployment succeeded without evidence.
+- Explain unfamiliar concepts, alternatives, trade-offs and consequences before major decisions; ask for approval on consequential architectural, product or scope changes, not every routine implementation detail.
+- The assistant handles scaffolding, configuration, application code, database migrations, infrastructure, UI, testing, debugging, ML implementation and documentation in focused increments.
+- For each session, briefly explain the goal and rationale, implement the agreed changes, run applicable verification, then walk through the important code, data flows, decisions and limitations.
+- Keep explanations concise for boilerplate and detailed for full-stack architecture, security, static analysis, graph algorithms, ML mathematics, training and evaluation. Use examples or optional exercises when useful, without requiring Sahaj to manually implement routine code.
+- Keep Sahaj informed of progress, failures and meaningful decisions; do not silently change approved requirements or stack.
+- Maintain the README, decision log, roadmap, progress tracker and known issues as the project evolves.
+- Never claim a test passed, a model improved, or a deployment succeeded without evidence. Only Sahaj may commit or push.
+
+### M1 execution sessions
+
+| Session | Focus | Status |
+| --- | --- | --- |
+| M1.1 | Environment and monorepo boundaries | In progress |
+| M1.2 | Next.js frontend foundation | Pending |
+| M1.3 | FastAPI backend foundation | Pending |
+| M1.4 | Docker Compose infrastructure | Pending |
+| M1.5 | Database, migrations and RQ worker integration | Pending |
+| M1.6 | Theme, app shell and reusable UI foundations | Pending |
+| M1.7 | Test infrastructure and GitHub Actions | Pending |
+| M1.8 | Foundation verification and setup documentation | Pending |
+
+#### M1.1 — Environment inspection (29 December 2026)
+
+The local repository was clean at version `b8f11ae` on `main`, matching its recorded `origin/main`. Only README.md was tracked. The following checks were performed directly on the development Mac:
+
+| Tool / resource | Observed result | Action |
+| --- | --- | --- |
+| macOS / CPU | macOS 26.7.3, arm64 | Apple Silicon native development |
+| Git | 2.50.1 | Available |
+| Node.js | 24.18.0, arm64 | Retain Node 24; meets Next.js documented minimum |
+| npm / Corepack | 11.16.0 / 0.35.0 | Available |
+| pnpm | Not found on PATH | Install and verify; pin exact version at frontend initialization |
+| System Python | 3.14.3 | Retain system install; propose uv-managed Python 3.12 for project dependencies |
+| uv | Not found on PATH | Install and verify |
+| Homebrew | Executable found at `/opt/homebrew/bin/brew` | Available for prerequisite installation |
+| Docker / Compose | 29.7.2 / v5.5.0 | Clients available |
+| Docker engine | Unreachable at Docker Desktop socket; desktop-linux context selected | Start Docker Desktop and recheck |
+
+Next.js, uv, pnpm and PyTorch documentation were consulted for the runtime recommendations; full transitive dependency compatibility remains to be verified during installation. No application or ML dependency installation, container startup, test suite or model run has been attempted.
+
+#### Proposed monorepo layout (pending confirmation)
+
+```text
+understack/
+├── apps/
+│   ├── web/            # Next.js / TypeScript frontend
+│   └── api/            # FastAPI, domain modules, worker and migrations
+├── ml/                 # Dataset preparation, training and evaluation
+├── infra/              # Docker Compose and infrastructure configuration
+├── docs/               # Focused architecture, API and experiment documentation
+├── .github/workflows/  # CI
+└── README.md
+```
+
+Use pnpm for the JavaScript workspace and separate uv environments/lockfiles for the backend and ML experiments so training dependencies do not bloat the backend. Model-serving integration stays within the Python application as approved; the ML directory is for research and training, not a second production service. Keep configuration examples in version control and secrets, virtual environments, generated builds, repository uploads and large training artifacts out of Git. Exact dependency pins, scripts and configuration files will be established and verified during the relevant M1 sessions.
 
 ### Git ownership — mandatory
 
@@ -560,4 +608,4 @@ Only Sahaj may create Git commits or push to remotes. The assistant must never r
 
 This repository contains project documentation only. No application dependencies, source code, infrastructure, models, or test suites exist yet.
 
-**Next step:** review and explicitly approve the detailed implementation roadmap above, then start M1 with the proposed monorepo structure and environment checks. Do not restart discovery, reopen approved S1–S9 decisions, scaffold application code without roadmap approval, or perform Git commits/pushes on Sahaj’s behalf.
+**Next step:** confirm the proposed M1.1 monorepo layout and finish verifying the prerequisite tools before proceeding to M1.2. Do not restart discovery, reopen approved S1–S9 decisions, or perform Git commits/pushes on Sahaj’s behalf.
