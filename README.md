@@ -4,7 +4,7 @@
 
 Understack is a developer-education platform for students and aspiring software engineers who want to learn how to navigate, understand, and investigate real software repositories. It combines interactive repository exploration, semantic code retrieval, feature tracing, and objectively assessed learning missions.
 
-**Project status (29 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and the detailed 11-milestone implementation roadmap are approved. M1.1 is in progress: local environment checks have been performed and the monorepo structure is proposed for review. Application scaffolding, model training, application testing, and deployment have not started.
+**Project status (29 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and the detailed 11-milestone implementation roadmap are approved. The monorepo structure is approved, and the initial M1.2 frontend scaffold is in the repository. Frontend dependencies are installed and the initial build and route have been demonstrated in Sahaj's terminal. Lint and type checks were repeated successfully after a minor configuration cleanup; final normal-terminal build recheck and Docker engine verification remain outstanding. Model training and deployment have not started.
 
 ## Product vision
 
@@ -522,7 +522,7 @@ These are not invitations to restart product discovery or alter settled decision
 
 ## Development workflow and progress
 
-The repository is currently documentation-only. Sahaj committed the approved system design in `b8f11ae` (Finalised docs). The detailed roadmap is now approved and M1.1 has begun. Environment inspection has been performed; application scaffolding, migrations, model runs and application tests have not yet been performed.
+Sahaj committed the approved system design in `b8f11ae` (Finalised docs) and the updated workflow in `3cb5c26` (updated workflow stuff). The monorepo structure is approved. Initial frontend source, workspace configuration and the resolved lockfile exist. Frontend installation, lint, type checking, production build and the development route were demonstrated; migrations and model runs remain pending.
 
 | Phase | State |
 | --- | --- |
@@ -532,7 +532,7 @@ The repository is currently documentation-only. Sahaj committed the approved sys
 | High-level milestone sequence | Approved |
 | Detailed roadmap | Approved — 29 December 2026 |
 | Revised assistant-led implementation workflow | Approved — 29 December 2026 |
-| M1 Project foundation | In progress — M1.1 environment and repository organization |
+| M1 Project foundation | In progress — M1.1 prerequisite verification and M1.2 frontend scaffold |
 | M2–M11 | Not started |
 | Final verification and deployment | Not started |
 
@@ -556,8 +556,8 @@ Sahaj is the product owner and retains control of consequential product and tech
 
 | Session | Focus | Status |
 | --- | --- | --- |
-| M1.1 | Environment and monorepo boundaries | In progress |
-| M1.2 | Next.js frontend foundation | Pending |
+| M1.1 | Environment and monorepo boundaries | Layout approved; Docker engine verification pending (sandbox permission) |
+| M1.2 | Next.js frontend foundation | Initial install/build/route verified; lint warning fixed; final local build recheck pending |
 | M1.3 | FastAPI backend foundation | Pending |
 | M1.4 | Docker Compose infrastructure | Pending |
 | M1.5 | Database, migrations and RQ worker integration | Pending |
@@ -584,7 +584,11 @@ The local repository was clean at version `b8f11ae` on `main`, matching its reco
 
 Next.js, uv, pnpm and PyTorch documentation were consulted for the runtime recommendations; full transitive dependency compatibility remains to be verified during installation. No application or ML dependency installation, container startup, test suite or model run has been attempted.
 
-#### Proposed monorepo layout (pending confirmation)
+#### Prerequisite follow-up (29 December 2026)
+
+After Sahaj installed prerequisites, pnpm 12.31.0, uv 0.14.0 and the uv-managed ARM64 Python 3.12.16 interpreter were verified directly. Docker Compose remains available; Docker engine access now returns permission denied at the Docker Desktop socket from the restricted assistant environment, so engine health is not yet independently verified. Sahaj reports Docker Desktop started, but his pasted `docker info --format '{{.ServerVersion}}'` command did not show a server version; independent engine verification is still pending. A registry lookup for Next.js failed with DNS resolution error (ENOTFOUND) in the assistant environment, but Sahaj successfully installed the frontend dependencies in his normal terminal.
+
+#### Approved monorepo layout
 
 ```text
 understack/
@@ -598,7 +602,45 @@ understack/
 └── README.md
 ```
 
-Use pnpm for the JavaScript workspace and separate uv environments/lockfiles for the backend and ML experiments so training dependencies do not bloat the backend. Model-serving integration stays within the Python application as approved; the ML directory is for research and training, not a second production service. Keep configuration examples in version control and secrets, virtual environments, generated builds, repository uploads and large training artifacts out of Git. Exact dependency pins, scripts and configuration files will be established and verified during the relevant M1 sessions.
+Sahaj approved this layout on 29 December 2026. Directories are created as their components are implemented, rather than committing empty placeholders. Use pnpm for the JavaScript workspace and separate uv environments/lockfiles for the backend and ML experiments so training dependencies do not bloat the backend. Model-serving integration stays within the Python application as approved; the ML directory is for research and training, not a second production service. Keep configuration examples in version control and secrets, virtual environments, generated builds, repository uploads and large training artifacts out of Git. Exact dependency pins, scripts and configuration files will be established and verified during the relevant M1 sessions.
+
+#### M1.2 — Frontend scaffold (29 December 2026)
+
+The initial frontend source is present under `apps/web`. This is a minimal foundation page, not the final product landing page, authenticated shell or design system.
+
+- Root `package.json` pins pnpm 12.31.0 and Node 24; `pnpm-workspace.yaml` identifies the web package.
+- Next.js 16.5.3, React and React DOM 19.3.1 are exact manifest selections. The installed and locked tooling includes TypeScript 5.9.3, Tailwind CSS and its PostCSS plugin 4.3.5, ESLint 9.39.5 and eslint-config-next 16.5.3. The frontend install succeeded and the root lockfile contains the web importer with matching dependencies. Commit the generated `pnpm-lock.yaml`.
+- `src/app/layout.tsx` provides the root document layout and page metadata; `src/app/page.tsx` is the initial home route. The page uses Tailwind utilities with system fonts and no remote asset dependencies.
+- Strict TypeScript, flat ESLint configuration and Tailwind/PostCSS integration are configured. The root Git ignore rules exclude secrets and generated artifacts; `apps/web/.env.example` documents the planned API base URL without introducing credentials.
+- shadcn/ui, theme tokens, reusable UI and the authenticated shell remain scheduled for later sessions.
+
+From the repository root, after prerequisites are installed:
+
+```bash
+pnpm install
+pnpm lint:web
+pnpm typecheck:web
+pnpm build:web
+pnpm dev:web
+```
+
+Open `http://localhost:3000` for the minimal frontend page.
+
+| Verification (29 December 2026) | Result / evidence |
+| --- | --- |
+| Dependency installation | Passed in Sahaj's terminal; 358 packages installed and root lockfile generated; installed versions independently inspected |
+| Lint (initial) | Passed with one warning (anonymous default export in PostCSS config) in Sahaj's terminal |
+| Type check (initial) | Passed in Sahaj's terminal; route types generated and tsc completed |
+| Production build (initial) | Passed in Sahaj's terminal; static root and not-found routes produced |
+| Development server | Passed in Sahaj's terminal; started successfully and `GET / 200` recorded |
+| Lint after PostCSS cleanup | Passed directly with ESLint and `--max-warnings=0` |
+| Type check after cleanup | Passed directly using Next.js typegen and tsc |
+| Production build after cleanup | Assistant attempt failed because Turbopack could not bind a local port (sandbox permission denied); re-run the standard build in Sahaj's terminal |
+| Git ignore and secret exclusions | Checked: local environment secrets, generated Next.js artifacts, Python environments and model checkpoints ignored; environment example and lockfile not ignored |
+| Dependency maintenance | pnpm reported ESLint 9.39.5 deprecated; track compatible supported upgrade in M1.7 before final foundation verification. Other newer-package notifications are not test failures; upgrades will be intentional. |
+| Docker engine | Pending; assistant socket access denied and user output did not include a server version |
+
+The PostCSS cleanup only assigns the same configuration object to a named variable before exporting it; it does not alter the plugin configuration. Keep Next.js-generated `apps/web/AGENTS.md` under version control to preserve its version-specific documentation guidance and avoid recurring untracked changes. No claim is made that the post-cleanup Turbopack build succeeded in the restricted environment.
 
 ### Git ownership — mandatory
 
@@ -606,6 +648,6 @@ Only Sahaj may create Git commits or push to remotes. The assistant must never r
 
 ## Current status
 
-This repository contains project documentation only. No application dependencies, source code, infrastructure, models, or test suites exist yet.
+The repository contains project documentation, root JavaScript workspace configuration and the initial Next.js frontend source. Backend, infrastructure, model training and test suites are not implemented yet.
 
-**Next step:** confirm the proposed M1.1 monorepo layout and finish verifying the prerequisite tools before proceeding to M1.2. Do not restart discovery, reopen approved S1–S9 decisions, or perform Git commits/pushes on Sahaj’s behalf.
+**Next step:** re-run the production build after the lint-only configuration cleanup and confirm Docker engine access from the normal development terminal. Then proceed to M1.3. Do not restart discovery, reopen approved S1–S9 decisions, or perform Git commits/pushes on Sahaj’s behalf.

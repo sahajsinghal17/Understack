@@ -1,0 +1,35 @@
+# Local credentials and environment configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# JavaScript dependencies and generated artifacts
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+
+# Python environments and generated artifacts
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Local repository content and research outputs
+/var/
+/ml/data/
+/ml/checkpoints/
+/ml/runs/
+
+# Operating system and IDE artifacts
+.DS_Store
+*.log
