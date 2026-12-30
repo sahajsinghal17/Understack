@@ -4,7 +4,7 @@
 
 Understack is a developer-education platform for students and aspiring software engineers who want to learn how to navigate, understand, and investigate real software repositories. It combines interactive repository exploration, semantic code retrieval, feature tracing, and objectively assessed learning missions.
 
-**Project status (30 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and the detailed 11-milestone implementation roadmap are approved. M1.1 and M1.2 are complete; the frontend scaffold is committed and pushed. M1.3 is complete: backend dependencies are locked, the live API is verified, and all 16 foundation tests pass. The next session is M1.4 local infrastructure. Model training and deployment have not started.
+**Project status (30 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and the detailed 11-milestone implementation roadmap are approved. M1.1 and M1.2 are complete; the frontend scaffold is committed and pushed. M1.3 is complete: backend dependencies are locked, the live API is verified, and all 16 foundation tests pass. M1.4 is complete: PostgreSQL 17.12 with pgvector 1.0.0 and Redis 8.12.2 started successfully, both containers reported healthy, and SQL/vector/Redis smoke checks passed. M1.5 is next. Model training and deployment have not started.
 
 ## Product vision
 
@@ -522,7 +522,7 @@ These are not invitations to restart product discovery or alter settled decision
 
 ## Development workflow and progress
 
-Sahaj committed the approved system design in `b8f11ae` (Finalised docs), the updated workflow in `3cb5c26` (updated workflow stuff), and the frontend foundation in `997cf7a` (frontend scaffold). The frontend checkpoint was pushed to main. The backend foundation is implemented and verified; migrations and model runs remain pending.
+Sahaj committed the approved system design in `b8f11ae` (Finalised docs), the updated workflow in `3cb5c26` (updated workflow stuff), and the frontend foundation in `997cf7a` (frontend scaffold). The frontend checkpoint was pushed to main. The backend foundation is implemented, verified and committed by Sahaj as `0246a47` (Initialised backend). Local Docker Compose configuration is implemented and verified in Sahaj's terminal; application database migrations, worker integration and model runs remain pending.
 
 | Phase | State |
 | --- | --- |
@@ -532,7 +532,7 @@ Sahaj committed the approved system design in `b8f11ae` (Finalised docs), the up
 | High-level milestone sequence | Approved |
 | Detailed roadmap | Approved — 29 December 2026 |
 | Revised assistant-led implementation workflow | Approved — 29 December 2026 |
-| M1 Project foundation | In progress — M1.1–M1.3 complete; M1.4 local infrastructure next |
+| M1 Project foundation | In progress — M1.1–M1.4 complete; M1.5 database and worker integration next |
 | M2–M11 | Not started |
 | Final verification and deployment | Not started |
 
@@ -559,7 +559,7 @@ Sahaj is the product owner and retains control of consequential product and tech
 | M1.1 | Environment and monorepo boundaries | Complete — tools and Docker engine verified |
 | M1.2 | Next.js frontend foundation | Complete — committed and pushed; monitor Turbopack issue |
 | M1.3 | FastAPI backend foundation | Complete — 16 tests passed, live API verified; test-client deprecation tracked |
-| M1.4 | Docker Compose infrastructure | Pending |
+| M1.4 | Docker Compose infrastructure | Complete — both containers healthy and infrastructure smoke checks passed |
 | M1.5 | Database, migrations and RQ worker integration | Pending |
 | M1.6 | Theme, app shell and reusable UI foundations | Pending |
 | M1.7 | Test infrastructure and GitHub Actions | Pending |
@@ -700,12 +700,54 @@ Interactive API docs in development: `http://127.0.0.1:8000/docs`.
 
 No database, Redis, RQ, authentication, repository import, or frontend API integration is included in this session.
 
+#### M1.4 — Local infrastructure (30 December 2026)
+
+Use Docker Compose only for PostgreSQL and Redis during native app development. Proposed image pins verified against official image documentation: `pgvector/pgvector:1.0.0-pg17` (PostgreSQL 17 with pgvector installed) and `redis:8.12.2-alpine`. Both images successfully started in Sahaj's terminal; PostgreSQL reports 17.12 on Linux ARM64, pgvector reports 1.0.0, and Redis reports 8.12.2. These are local development infrastructure settings, not production deployment configuration.
+
+```text
+infra/
+├── compose.yaml
+├── .env.example
+├── setup_env.py
+├── check.sh
+└── postgres/init/001-vector.sql
+```
+
+- Compose project name: `understack`. PostgreSQL publishes `127.0.0.1:5432` by default, Redis `127.0.0.1:6379`; host ports are configurable through `infra/.env` when necessary. Sahaj's Mac already has a native PostgreSQL listener on 5432, so his local environment overrides `POSTGRES_PORT=5433` (container port remains 5432). Do not stop the unrelated PostgreSQL service. Both are restricted to loopback and use Compose's private default network.
+- `pnpm infra:setup` generates a random PostgreSQL password in ignored `infra/.env` with mode 0600. Existing configuration is preserved. The example has no password. The PostgreSQL bootstrap account is a local development administrator; production application privileges and secrets are separate decisions. Redis is unauthenticated for local-only development; do not expose it to a LAN or public network.
+- Named volumes `postgres_data` and `redis_data` persist infrastructure data when containers stop or are recreated. PostgreSQL 17 mounts the data directory at `/var/lib/postgresql/data`. The read-only initialization SQL enables `vector` inside the initial database on first startup. Changing initialization environment values does not modify an existing initialized database or rotate its password.
+- Redis uses append-only file persistence with once-per-second fsync and no key eviction. This reduces loss of queued work on restarts but does not guarantee zero loss; persistent job state and recovery remain PostgreSQL-backed as approved.
+- Health checks probe PostgreSQL availability with `pg_isready` and Redis with `PING`. The smoke check additionally authenticates to PostgreSQL over TCP, verifies extension availability and cosine distance results, and performs isolated Redis write/read operations with a unique expiring key. It also checks the AOF and no-eviction settings.
+- No database access layer, application migrations, or RQ worker is included in M1.4. Those are M1.5 tasks.
+
+From the repository root with Docker Desktop running:
+
+```bash
+pnpm infra:setup
+pnpm infra:up
+pnpm infra:ps
+pnpm infra:check
+```
+
+`infra:up` waits for container health checks (180-second timeout). The smoke output should include the PostgreSQL server version, pgvector version, orthogonal-vector cosine distance of 1, Redis version, and confirmation of successful Redis checks.
+
+Inspect recent service logs with `pnpm infra:logs`. Stop and remove the project's containers/network without deleting data using `pnpm infra:down`. Restart with `pnpm infra:up`. Do not use `docker compose down -v` unless intentionally resetting and losing the project's local database and queue data.
+
+| Verification (30 December 2026) | Result / evidence |
+| --- | --- |
+| Compose configuration | `docker compose config --quiet` passed; resolved service definitions checked for loopback ports, health checks, required password, named-volume mounts and read-only init script |
+| Environment setup | Passed; generated ignored file with restrictive permissions, second run preserved it; actual password not printed |
+| Smoke script syntax | `sh -n` passed |
+| Docker startup | Passed in Sahaj's terminal after resolving the native PostgreSQL port conflict. Compose reports both containers healthy, with PostgreSQL bound to loopback port 5433 and Redis to 6379. Assistant Docker socket access remains restricted. |
+| PostgreSQL, pgvector and Redis smoke checks | Passed in Sahaj's terminal: authenticated SQL connection to understack, PostgreSQL 17.12 ARM64, pgvector 1.0.0, identical/orthogonal vector cosine-distance assertions, Redis 8.12.2 PING and SET/GET, AOF enabled and noeviction policy. |
+| Persistent-volume behavior | Named-volume mounts validated in Compose configuration; persistence across actual stop/recreation not yet tested. Include non-destructive persistence verification in M1.8. |
+
 ### Git ownership — mandatory
 
 Only Sahaj may create Git commits or push to remotes. The assistant must never run a Git commit or push on its own. Instead, it will explain the proposed change, provide the exact commands and suggested commit message, and allow Sahaj to execute them.
 
 ## Current status
 
-The repository contains project documentation, the verified Next.js frontend foundation and the verified FastAPI backend foundation, including lockfiles and smoke tests. Database, Redis, worker, authentication, model training and full test infrastructure are not implemented yet.
+The repository contains project documentation, the verified Next.js and FastAPI foundations, lockfiles, smoke tests and verified local PostgreSQL/pgvector and Redis infrastructure. Application database integration, worker, authentication, model training and full test infrastructure are not implemented yet.
 
-**Next step:** Sahaj commits the M1.3 backend checkpoint, then proceed to M1.4 Docker Compose infrastructure. Do not restart discovery, reopen approved S1–S9 decisions, or perform Git commits/pushes on Sahaj’s behalf.
+**Next step:** Sahaj commits the M1.4 infrastructure checkpoint, then proceed to M1.5 database and worker integration. Do not restart discovery, reopen approved S1–S9 decisions, or perform Git commits/pushes on Sahaj’s behalf.

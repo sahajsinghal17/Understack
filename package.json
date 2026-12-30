@@ -12,6 +12,12 @@
     "lint:web": "pnpm --filter @understack/web lint",
     "typecheck:web": "pnpm --filter @understack/web typecheck",
     "dev:api": "uv run --directory apps/api uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --no-access-log",
-    "test:api": "uv run --directory apps/api pytest"
+    "test:api": "uv run --directory apps/api pytest",
+    "infra:setup": "python3 infra/setup_env.py",
+    "infra:up": "docker compose --env-file infra/.env -f infra/compose.yaml up -d --wait --wait-timeout 180",
+    "infra:ps": "docker compose --env-file infra/.env -f infra/compose.yaml ps",
+    "infra:check": "sh infra/check.sh",
+    "infra:logs": "docker compose --env-file infra/.env -f infra/compose.yaml logs --tail=100",
+    "infra:down": "docker compose --env-file infra/.env -f infra/compose.yaml down"
   }
 }
