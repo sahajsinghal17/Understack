@@ -10,6 +10,8 @@
     "dev:web": "pnpm --filter @understack/web dev",
     "build:web": "pnpm --filter @understack/web build",
     "lint:web": "pnpm --filter @understack/web lint",
-    "typecheck:web": "pnpm --filter @understack/web typecheck"
+    "typecheck:web": "pnpm --filter @understack/web typecheck",
+    "dev:api": "uv run --directory apps/api uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --no-access-log",
+    "test:api": "uv run --directory apps/api pytest"
   }
 }

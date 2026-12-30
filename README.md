@@ -4,7 +4,7 @@
 
 Understack is a developer-education platform for students and aspiring software engineers who want to learn how to navigate, understand, and investigate real software repositories. It combines interactive repository exploration, semantic code retrieval, feature tracing, and objectively assessed learning missions.
 
-**Project status (29 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and the detailed 11-milestone implementation roadmap are approved. The monorepo structure is approved, and the initial M1.2 frontend scaffold is in the repository. Frontend dependencies are installed and the initial build and route have been demonstrated in Sahaj's terminal. Lint and type checks were repeated successfully after a minor configuration cleanup; final normal-terminal build recheck and Docker engine verification remain outstanding. Model training and deployment have not started.
+**Project status (30 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and the detailed 11-milestone implementation roadmap are approved. M1.1 and M1.2 are complete; the frontend scaffold is committed and pushed. M1.3 is complete: backend dependencies are locked, the live API is verified, and all 16 foundation tests pass. The next session is M1.4 local infrastructure. Model training and deployment have not started.
 
 ## Product vision
 
@@ -207,7 +207,7 @@ Store attempts, progressive hint events and solution-view events. Distinguish in
 
 ### S7 — REST API, authentication and security
 
-Use versioned REST under `/api/v1`, offset pagination with deterministic ordering and explicit limits, and asynchronous responses for indexing and mission generation. Source, graph, search and mission requests carry/check the pertinent index generation to prevent stale interactions. Responses return source-linked results, status, warnings and safe errors, not hidden answers or credentials.
+Use REST under `/api` (Sahaj approved simplifying the original versioned prefix on 30 December 2026), offset pagination with deterministic ordering and explicit limits, and asynchronous responses for indexing and mission generation. Source, graph, search and mission requests carry/check the pertinent index generation to prevent stale interactions. Responses return source-linked results, status, warnings and safe errors, not hidden answers or credentials.
 
 The following is the planned endpoint surface (not implemented). Exact DTOs and ancillary operations will be refined with each feature. Nested paths in the exploration group are relative to `/repositories/{id}`.
 
@@ -522,7 +522,7 @@ These are not invitations to restart product discovery or alter settled decision
 
 ## Development workflow and progress
 
-Sahaj committed the approved system design in `b8f11ae` (Finalised docs) and the updated workflow in `3cb5c26` (updated workflow stuff). The monorepo structure is approved. Initial frontend source, workspace configuration and the resolved lockfile exist. Frontend installation, lint, type checking, production build and the development route were demonstrated; migrations and model runs remain pending.
+Sahaj committed the approved system design in `b8f11ae` (Finalised docs), the updated workflow in `3cb5c26` (updated workflow stuff), and the frontend foundation in `997cf7a` (frontend scaffold). The frontend checkpoint was pushed to main. The backend foundation is implemented and verified; migrations and model runs remain pending.
 
 | Phase | State |
 | --- | --- |
@@ -532,7 +532,7 @@ Sahaj committed the approved system design in `b8f11ae` (Finalised docs) and the
 | High-level milestone sequence | Approved |
 | Detailed roadmap | Approved — 29 December 2026 |
 | Revised assistant-led implementation workflow | Approved — 29 December 2026 |
-| M1 Project foundation | In progress — M1.1 prerequisite verification and M1.2 frontend scaffold |
+| M1 Project foundation | In progress — M1.1–M1.3 complete; M1.4 local infrastructure next |
 | M2–M11 | Not started |
 | Final verification and deployment | Not started |
 
@@ -556,9 +556,9 @@ Sahaj is the product owner and retains control of consequential product and tech
 
 | Session | Focus | Status |
 | --- | --- | --- |
-| M1.1 | Environment and monorepo boundaries | Layout approved; Docker engine verification pending (sandbox permission) |
-| M1.2 | Next.js frontend foundation | Initial install/build/route verified; lint warning fixed; final local build recheck pending |
-| M1.3 | FastAPI backend foundation | Pending |
+| M1.1 | Environment and monorepo boundaries | Complete — tools and Docker engine verified |
+| M1.2 | Next.js frontend foundation | Complete — committed and pushed; monitor Turbopack issue |
+| M1.3 | FastAPI backend foundation | Complete — 16 tests passed, live API verified; test-client deprecation tracked |
 | M1.4 | Docker Compose infrastructure | Pending |
 | M1.5 | Database, migrations and RQ worker integration | Pending |
 | M1.6 | Theme, app shell and reusable UI foundations | Pending |
@@ -586,7 +586,7 @@ Next.js, uv, pnpm and PyTorch documentation were consulted for the runtime recom
 
 #### Prerequisite follow-up (29 December 2026)
 
-After Sahaj installed prerequisites, pnpm 12.31.0, uv 0.14.0 and the uv-managed ARM64 Python 3.12.16 interpreter were verified directly. Docker Compose remains available; Docker engine access now returns permission denied at the Docker Desktop socket from the restricted assistant environment, so engine health is not yet independently verified. Sahaj reports Docker Desktop started, but his pasted `docker info --format '{{.ServerVersion}}'` command did not show a server version; independent engine verification is still pending. A registry lookup for Next.js failed with DNS resolution error (ENOTFOUND) in the assistant environment, but Sahaj successfully installed the frontend dependencies in his normal terminal.
+After Sahaj installed prerequisites, pnpm 12.31.0, uv 0.14.0 and the uv-managed ARM64 Python 3.12.16 interpreter were verified directly. Docker Compose remains available; Docker engine access now returns permission denied at the Docker Desktop socket from the restricted assistant environment, so engine health is not yet independently verified. Sahaj's subsequent `docker version` output confirmed Docker Desktop 4.89.0 and Engine 29.7.2 on Linux ARM64. Assistant socket access remains restricted, but user-terminal evidence verifies the engine prerequisite. A registry lookup for Next.js failed with DNS resolution error (ENOTFOUND) in the assistant environment, but Sahaj successfully installed the frontend dependencies in his normal terminal.
 
 #### Approved monorepo layout
 
@@ -635,12 +635,70 @@ Open `http://localhost:3000` for the minimal frontend page.
 | Development server | Passed in Sahaj's terminal; started successfully and `GET / 200` recorded |
 | Lint after PostCSS cleanup | Passed directly with ESLint and `--max-warnings=0` |
 | Type check after cleanup | Passed directly using Next.js typegen and tsc |
-| Production build after cleanup | Assistant attempt failed because Turbopack could not bind a local port (sandbox permission denied); re-run the standard build in Sahaj's terminal |
+| Production build after cleanup | Assistant attempt blocked by port permissions; Sahaj reran the build and it completed with static routes and build artifacts, despite an internal Turbopack task-GC panic. Monitor recurrence; no bundler change made. |
 | Git ignore and secret exclusions | Checked: local environment secrets, generated Next.js artifacts, Python environments and model checkpoints ignored; environment example and lockfile not ignored |
 | Dependency maintenance | pnpm reported ESLint 9.39.5 deprecated; track compatible supported upgrade in M1.7 before final foundation verification. Other newer-package notifications are not test failures; upgrades will be intentional. |
-| Docker engine | Pending; assistant socket access denied and user output did not include a server version |
+| Docker engine | Verified in Sahaj's terminal (Docker Desktop 4.89.0, Engine 29.7.2); assistant socket restriction remains |
 
-The PostCSS cleanup only assigns the same configuration object to a named variable before exporting it; it does not alter the plugin configuration. Keep Next.js-generated `apps/web/AGENTS.md` under version control to preserve its version-specific documentation guidance and avoid recurring untracked changes. No claim is made that the post-cleanup Turbopack build succeeded in the restricted environment.
+The PostCSS cleanup only assigns the same configuration object to a named variable before exporting it; it does not alter the plugin configuration. Keep Next.js-generated `apps/web/AGENTS.md` under version control to preserve its version-specific documentation guidance and avoid recurring untracked changes. The post-cleanup build completed in Sahaj's terminal, not in the restricted environment; the internal panic is an outstanding tooling issue, to investigate if it recurs during later builds. The frontend was committed and pushed by Sahaj as `997cf7a`.
+
+#### M1.3 — Backend foundation (30 December 2026)
+
+An independent uv project is defined in `apps/api` with Python 3.12. Resolved and installed versions include FastAPI 0.170.3, Uvicorn 0.58.0, Pydantic 2.14.4, pydantic-settings 2.16.4, Starlette 1.11.2, pytest 9.2.0 and HTTPX 0.29.0. The generated `apps/api/uv.lock` must be committed with the backend source.
+
+```text
+apps/api/
+├── app/
+│   ├── main.py              # Application factory and assembly
+│   ├── api/
+│   │   ├── router.py        # API router
+│   │   └── health.py        # Typed liveness endpoint
+│   └── core/
+│       ├── config.py        # Validated environment settings
+│       ├── errors.py        # Shared public error contract
+│       ├── logging.py       # JSON application logging
+│       └── middleware.py    # Request IDs, timing and safe failure handling
+├── tests/test_foundation.py # Targeted foundation smoke tests
+├── .env.example
+├── .python-version
+├── pyproject.toml
+└── uv.lock
+```
+
+- The FastAPI application factory composes routers and reusable core infrastructure; domain-specific modules will be added as their features are implemented. API files are directly under `app/api/`, with the public URL prefix `/api` defined in the router. Sahaj approved both simplifications on 30 December 2026. API version directories and versioned URLs may be introduced if concurrent API contracts actually become necessary.
+- `GET /api/health` is an unauthenticated liveness check, expected to return `{"status":"ok","service":"understack-api"}`. It makes no database or queue readiness claims.
+- Error responses use `{"error":{"code":"not_found","message":"The requested resource was not found.","request_id":"<uuid>"}}`. Validation failures and unexpected errors do not reflect raw input or exception messages. Explicit domain errors must use safe public messages. Framework CORS preflight rejection is separate from this JSON route-error contract.
+- Each HTTP request reaching the application receives a generated `X-Request-ID`. Structured log events include the method, original router-relative route template (or an unresolved marker), status and duration, not raw paths, query strings, payloads or authorization headers. FastAPI's native tracing, metrics, logs and automatic telemetry configuration are explicitly disabled to keep observability local and controlled. Unexpected synchronous request-processing failures are reported using the exception type and correlation ID. The development command disables Uvicorn access logs to avoid duplicating raw request URLs.
+- Pydantic Settings reads `apps/api/.env` and environment variables using the `UNDERSTACK_` prefix. Copy the example only when local overrides are needed. Development defaults permit the two localhost frontend origins; production defaults deny cross-origin requests unless explicitly configured and disable interactive API documentation. CORS is not authorization: token validation and ownership checks arrive in M2.
+- Root scripts `pnpm dev:api` and `pnpm test:api` delegate to uv from the API project directory. The development server binds only to loopback. Full test infrastructure and CI remain scheduled for M1.7.
+
+From the repository root:
+
+```bash
+uv sync --directory apps/api
+pnpm test:api
+pnpm dev:api
+```
+
+In a second terminal:
+
+```bash
+curl -i http://127.0.0.1:8000/api/health
+```
+
+Interactive API docs in development: `http://127.0.0.1:8000/docs`.
+
+| Verification (30 December 2026) | Result / evidence |
+| --- | --- |
+| Python 3.12 interpreter | Verified 3.12.16; local virtual environment created |
+| Python source syntax and dependency manifest | Parsed successfully using project Python |
+| Git ignore rules and documentation diff | Passed; local .env, virtual environment and bytecode ignored |
+| uv sync | Passed in Sahaj's terminal: 26 packages resolved, 24 installed, lockfile generated and installed versions independently inspected. Initial assistant DNS failure no longer blocks verification. |
+| pytest smoke tests | Sahaj: 15 passed, one Starlette deprecation warning. Assistant rerun: 15 passed; after explicit telemetry configuration and log privacy regression test, 16 passed, same warning. |
+| Live API and OpenAPI docs | Sahaj: Uvicorn startup/shutdown successful, GET /api/health returned 200, GET /api/unknown returned 404 with matching request IDs, docs and schema requests logged 200. Final post-cleanup in-process tests passed. |
+| Test-client compatibility | Starlette 1.11.2 warns that the HTTPX fallback in TestClient is deprecated in favor of httpx2. Tests still pass. Evaluate the supported test-client migration in M1.7; no warning suppression or unverified dependency upgrade. |
+
+No database, Redis, RQ, authentication, repository import, or frontend API integration is included in this session.
 
 ### Git ownership — mandatory
 
@@ -648,6 +706,6 @@ Only Sahaj may create Git commits or push to remotes. The assistant must never r
 
 ## Current status
 
-The repository contains project documentation, root JavaScript workspace configuration and the initial Next.js frontend source. Backend, infrastructure, model training and test suites are not implemented yet.
+The repository contains project documentation, the verified Next.js frontend foundation and the verified FastAPI backend foundation, including lockfiles and smoke tests. Database, Redis, worker, authentication, model training and full test infrastructure are not implemented yet.
 
-**Next step:** re-run the production build after the lint-only configuration cleanup and confirm Docker engine access from the normal development terminal. Then proceed to M1.3. Do not restart discovery, reopen approved S1–S9 decisions, or perform Git commits/pushes on Sahaj’s behalf.
+**Next step:** Sahaj commits the M1.3 backend checkpoint, then proceed to M1.4 Docker Compose infrastructure. Do not restart discovery, reopen approved S1–S9 decisions, or perform Git commits/pushes on Sahaj’s behalf.
