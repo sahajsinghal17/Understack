@@ -18,6 +18,11 @@
     "infra:ps": "docker compose --env-file infra/.env -f infra/compose.yaml ps",
     "infra:check": "sh infra/check.sh",
     "infra:logs": "docker compose --env-file infra/.env -f infra/compose.yaml logs --tail=100",
-    "infra:down": "docker compose --env-file infra/.env -f infra/compose.yaml down"
+    "infra:down": "docker compose --env-file infra/.env -f infra/compose.yaml down",
+    "db:upgrade": "uv run --directory apps/api alembic upgrade head",
+    "db:current": "uv run --directory apps/api alembic current",
+    "db:history": "uv run --directory apps/api alembic history",
+    "worker:api": "uv run --directory apps/api python -m app.jobs.worker",
+    "worker:smoke": "uv run --directory apps/api python -m app.jobs.smoke"
   }
 }

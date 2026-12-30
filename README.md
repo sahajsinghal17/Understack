@@ -4,7 +4,7 @@
 
 Understack is a developer-education platform for students and aspiring software engineers who want to learn how to navigate, understand, and investigate real software repositories. It combines interactive repository exploration, semantic code retrieval, feature tracing, and objectively assessed learning missions.
 
-**Project status (30 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and the detailed 11-milestone implementation roadmap are approved. M1.1 and M1.2 are complete; the frontend scaffold is committed and pushed. M1.3 is complete: backend dependencies are locked, the live API is verified, and all 16 foundation tests pass. M1.4 is complete: PostgreSQL 17.12 with pgvector 1.0.0 and Redis 8.12.2 started successfully, both containers reported healthy, and SQL/vector/Redis smoke checks passed. M1.5 is next. Model training and deployment have not started.
+**Project status (30 December 2026):** Product discovery, MVP scope, technology selection, system design (S1–S9), and the detailed 11-milestone implementation roadmap are approved. M1.1 and M1.2 are complete; the frontend scaffold is committed and pushed. M1.3 is complete: backend dependencies are locked, the live API is verified, and all 16 foundation tests pass. M1.4 is complete: PostgreSQL 17.12 with pgvector 1.0.0 and Redis 8.12.2 started successfully, both containers reported healthy, and SQL/vector/Redis smoke checks passed. M1.5 integration code and dependencies are in place; 26 automated tests pass, offline migration generation passes, and Sahaj reports the worker workflow works. Live migration/readiness evidence is still to be recorded; design discussion is next, before implementing M1.6. Model training and deployment have not started.
 
 ## Product vision
 
@@ -522,7 +522,7 @@ These are not invitations to restart product discovery or alter settled decision
 
 ## Development workflow and progress
 
-Sahaj committed the approved system design in `b8f11ae` (Finalised docs), the updated workflow in `3cb5c26` (updated workflow stuff), and the frontend foundation in `997cf7a` (frontend scaffold). The frontend checkpoint was pushed to main. The backend foundation is implemented, verified and committed by Sahaj as `0246a47` (Initialised backend). Local Docker Compose configuration is implemented and verified in Sahaj's terminal; application database migrations, worker integration and model runs remain pending.
+Sahaj committed the approved system design in `b8f11ae` (Finalised docs), the updated workflow in `3cb5c26` (updated workflow stuff), and the frontend foundation in `997cf7a` (frontend scaffold). The frontend checkpoint was pushed to main. The backend foundation is implemented, verified and committed by Sahaj as `0246a47` (Initialised backend). Local Docker Compose configuration is implemented, verified and committed by Sahaj as `24cc762` (Configure postgres, pgvector and Redis). M1.5 integration source and locked dependencies are present, and 26 tests pass. Sahaj reports the worker workflow works; direct live migration/readiness evidence remains outstanding.
 
 | Phase | State |
 | --- | --- |
@@ -532,7 +532,7 @@ Sahaj committed the approved system design in `b8f11ae` (Finalised docs), the up
 | High-level milestone sequence | Approved |
 | Detailed roadmap | Approved — 29 December 2026 |
 | Revised assistant-led implementation workflow | Approved — 29 December 2026 |
-| M1 Project foundation | In progress — M1.1–M1.4 complete; M1.5 database and worker integration next |
+| M1 Project foundation | In progress — M1.1–M1.4 complete; M1.5 code and tests verified, live evidence partly outstanding; pause for design discussion |
 | M2–M11 | Not started |
 | Final verification and deployment | Not started |
 
@@ -560,8 +560,8 @@ Sahaj is the product owner and retains control of consequential product and tech
 | M1.2 | Next.js frontend foundation | Complete — committed and pushed; monitor Turbopack issue |
 | M1.3 | FastAPI backend foundation | Complete — 16 tests passed, live API verified; test-client deprecation tracked |
 | M1.4 | Docker Compose infrastructure | Complete — both containers healthy and infrastructure smoke checks passed |
-| M1.5 | Database, migrations and RQ worker integration | Pending |
-| M1.6 | Theme, app shell and reusable UI foundations | Pending |
+| M1.5 | Database, migrations and RQ worker integration | 26 tests passed; worker works per Sahaj; live migration/readiness evidence pending |
+| M1.6 | Theme, app shell and reusable UI foundations | Design discussion pending; no UI implementation started |
 | M1.7 | Test infrastructure and GitHub Actions | Pending |
 | M1.8 | Foundation verification and setup documentation | Pending |
 
@@ -742,12 +742,68 @@ Inspect recent service logs with `pnpm infra:logs`. Stop and remove the project'
 | PostgreSQL, pgvector and Redis smoke checks | Passed in Sahaj's terminal: authenticated SQL connection to understack, PostgreSQL 17.12 ARM64, pgvector 1.0.0, identical/orthogonal vector cosine-distance assertions, Redis 8.12.2 PING and SET/GET, AOF enabled and noeviction policy. |
 | Persistent-volume behavior | Named-volume mounts validated in Compose configuration; persistence across actual stop/recreation not yet tested. Include non-destructive persistence verification in M1.8. |
 
+#### M1.5 — Database, migrations and worker integration (30 December 2026)
+
+The backend now uses SQLAlchemy 2.0.59, psycopg and psycopg-binary 3.3.11, Alembic 1.20.1, redis-py 8.2.1 and RQ 3.1.0. Sahaj resolved and installed the dependencies; installed versions were independently checked against the updated `uv.lock`.
+
+- `app/core/database.py`: declarative ORM base, synchronous PostgreSQL engine/connection pool, bounded connection/pool timeouts, stale-connection ping, hidden SQL parameters and per-request session dependency. Services explicitly commit successful writes; session close releases the connection and rolls back uncommitted work. Domain models arrive in their respective milestones.
+- `app/core/infrastructure.py`: development reuses the existing ignored `infra/.env`, including the local host port 5433, without copying credentials. Explicit server-only `UNDERSTACK_DATABASE_URL` (postgresql+psycopg) and `UNDERSTACK_REDIS_URL` (redis/rediss) override development defaults. Test/production never inherit the local infrastructure file. Connections are created lazily by the driver; FastAPI's lifespan owns and closes the pool and Redis client. HTTP readiness uses short Redis timeouts with no retries; worker connections permit blocking queue reads.
+- `GET /api/health` remains process liveness with no database dependency. `GET /api/ready` returns HTTP 200 and `{"status":"ready","database":"ok","redis":"ok"}` when both connections respond; otherwise it returns 503 with per-dependency `unavailable` status and no internal exception detail. This health-oriented 503 diagnostic is intentionally distinct from ordinary route-error envelopes. It tests connectivity only, not migrations, worker availability or job correctness.
+- Alembic configurations reside in `apps/api/alembic.ini` and `apps/api/alembic/`. Initial revision `0001` idempotently enables the pgvector extension; the Compose bootstrap may already have created it. Downgrading this baseline removes its revision without dropping the infrastructure-owned extension. This verifies revision tracking and rollback flow, not rollback of application domain tables, which do not yet exist. Migration configuration resolves credentials from settings rather than placing them in the INI file.
+- RQ worker module `app/jobs/worker.py` uses SpawnWorker for POSIX/macOS rather than unsafe fork behavior. Both producer and worker use JSONSerializer, not pickle. A private foundation-only queue `understack:foundation` runs one fixed smoke task; no endpoint exposes arbitrary task submission or repository execution. Production queue access must still be restricted; JSON alone does not make untrusted Redis writers safe. Domain-specific persistent job models and recovery remain M3/M9 work.
+- `tests/test_infrastructure.py` adds isolated local-configuration, override, missing/degraded dependency, readiness and safe error checks. Live service and worker verification is separate from these tests.
+
+From the repository root, with M1.4 containers healthy:
+
+```bash
+uv sync --directory apps/api
+pnpm test:api
+pnpm db:upgrade
+pnpm db:current
+pnpm db:history
+```
+
+For **this initial baseline only**, verify the revision rollback and restore the head before later schema migrations exist:
+
+```bash
+uv run --directory apps/api alembic downgrade base
+pnpm db:current
+pnpm db:upgrade
+pnpm db:current
+```
+
+The initial head should be `0001`; after the baseline downgrade the current revision should be empty, and re-upgrade should restore `0001`. Do not reuse downgrade-to-base casually once domain tables exist.
+
+Start the API in one terminal (`pnpm dev:api`) and check connectivity from another:
+
+```bash
+curl -i http://127.0.0.1:8000/api/health
+curl -i http://127.0.0.1:8000/api/ready
+```
+
+Start the worker in another terminal (`pnpm worker:api`); while it is running, enqueue a private smoke task and wait for its result:
+
+```bash
+pnpm worker:smoke
+```
+
+Expected message: `RQ smoke job finished successfully.` The queue smoke job has a bounded timeout and short-lived result/failure records. Stop the API and worker with Ctrl+C when done; infrastructure can remain running.
+
+| Verification (30 December 2026) | Result / evidence |
+| --- | --- |
+| Python source, TOML and JSON manifest syntax | Passed static parsing |
+| Dependency installation | Sahaj installed dependencies successfully; installed SQLAlchemy, psycopg, binary driver, Alembic, Redis and RQ versions match the updated lockfile. |
+| Automated backend suite | Assistant verified 26 passed, one existing Starlette TestClient deprecation warning. |
+| Alembic baseline upgrade/downgrade/re-upgrade | Offline upgrade SQL generated successfully, including Alembic revision tracking and pgvector extension. Live current-revision probe blocked by sandbox TCP permissions; exact upgrade/downgrade output not supplied. |
+| Real API readiness and database/Redis connectivity | Confirmed development configuration points to 127.0.0.1:5433 and Docker listens on 5433/6379. Assistant in-process readiness returned 503 because sandbox TCP connections to both ports are denied (Operation not permitted). Actual user-terminal readiness output not supplied. |
+| Independent RQ worker and actual job completion | Sahaj reports the worker workflow works after running from the project root; detailed result output not supplied. |
+
 ### Git ownership — mandatory
 
 Only Sahaj may create Git commits or push to remotes. The assistant must never run a Git commit or push on its own. Instead, it will explain the proposed change, provide the exact commands and suggested commit message, and allow Sahaj to execute them.
 
 ## Current status
 
-The repository contains project documentation, the verified Next.js and FastAPI foundations, lockfiles, smoke tests and verified local PostgreSQL/pgvector and Redis infrastructure. Application database integration, worker, authentication, model training and full test infrastructure are not implemented yet.
+The repository contains project documentation, verified Next.js and FastAPI foundations, smoke tests, verified local PostgreSQL/pgvector and Redis infrastructure, and application database, migration and worker integration code with resolved dependencies. All 26 automated tests pass. Live M1.5 evidence is partly outstanding as recorded above. Authentication, repository lifecycle, model training and full test infrastructure are not implemented yet.
 
-**Next step:** Sahaj commits the M1.4 infrastructure checkpoint, then proceed to M1.5 database and worker integration. Do not restart discovery, reopen approved S1–S9 decisions, or perform Git commits/pushes on Sahaj’s behalf.
+**Next step:** Sahaj commits the M1.5 checkpoint. Pause before M1.6 implementation to discuss visual direction, theme, typography, and reusable UI architecture with Sahaj. Record the remaining live checks before final foundation verification. Do not restart discovery, reopen approved S1–S9 decisions, or perform Git commits/pushes on Sahaj’s behalf.
